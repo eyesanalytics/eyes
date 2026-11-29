@@ -216,6 +216,20 @@ describe('consent', () => {
     });
 
     describe('consentRequired: false (no consent required)', () => {
+        it('sends a numeric user id as a string', async () => {
+            const { init, identify, flush } = await importModule();
+            init(testEyesConfig({ consentRequired: false, autoPageview: false }));
+
+            identify({ id: 42, email: 'test@example.com' });
+            await vi.advanceTimersToNextTimerAsync();
+            await flush();
+
+            const identifyEvent = readEventsFromCalls(fetchSpy.mock.calls).find(
+                e => e.type === 'identify',
+            );
+            expect(identifyEvent?.traits).toEqual({ id: '42', email: 'test@example.com' });
+        });
+
         it('sets eyes_id cookie immediately on init', async () => {
             const { init } = await importModule();
             init(testEyesConfig({ consentRequired: false }));

@@ -236,7 +236,7 @@ class EyesTracker {
             sessionId: touchSession(),
             pageLoadId: getPageLoadId(),
             timestamp: Date.now(),
-            traits,
+            traits: { ...traits, id: String(traits.id) },
         };
 
         const result = this.config.beforeSend(event);

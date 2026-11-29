@@ -1,5 +1,11 @@
 # eyes-types
 
+## 0.6.0
+
+### Minor Changes
+
+- 359c92b: `identify()` accepts a numeric user id, so `String(user.id)` is no longer needed
+
 ## 0.5.1
 
 ### Patch Changes

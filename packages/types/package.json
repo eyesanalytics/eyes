@@ -1,6 +1,6 @@
 {
     "name": "eyes-types",
-    "version": "0.5.1",
+    "version": "0.6.0",
     "description": "Eyes Analytics: shared TypeScript types",
     "author": "Pixel Perfect Agency B.V.",
     "license": "MIT",
@@ -43,7 +43,7 @@
     },
     "devDependencies": {
         "@eyes/typescript-config": "workspace:*",
-        "tsdown": "^0.21.8",
+        "tsdown": "^0.23.7",
         "typescript": "^7.0.2"
     }
 }

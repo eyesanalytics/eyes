@@ -89,8 +89,8 @@ export type SentEvent = EyesEvent & { sentAt: number };
 
 /** Traits passed to `identify()`. `id` is the external user ID (required). */
 export interface IdentifyTraits {
-    /** External user ID from your application (required). */
-    id: string;
+    /** External user ID from your application (required). A number is sent as a string. */
+    id: string | number;
     email?: string;
     name?: string;
     avatar?: string;

@@ -1,5 +1,12 @@
 # eyes-react
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [359c92b]
+  - eyes-types@0.6.0
+
 ## 0.5.1
 
 ### Patch Changes
