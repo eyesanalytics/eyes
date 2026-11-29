@@ -1,10 +1,14 @@
-import type { EyesConfig, EyesContract, IdentifyTraits } from 'eyes-types';
+import type { EyesConfig, EyesContract, IdentifyTraits, TrackOptions } from 'eyes-types';
 
 declare global {
     interface Window {
         Eyes?: {
             init(config: EyesConfig): EyesContract;
-            track(name: string, props?: Record<string, string | number | boolean>): void;
+            track(
+                name: string,
+                props?: Record<string, string | number | boolean>,
+                options?: TrackOptions,
+            ): void;
             page(props?: Record<string, string | number | boolean>): void;
             flush(): Promise<void>;
             shutdown(): Promise<void>;

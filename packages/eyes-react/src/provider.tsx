@@ -69,8 +69,8 @@ export const EyesProvider = ({
         };
     }, [scriptUrl]);
 
-    const track: EyesContextValue['track'] = useCallback((name, props) => {
-        callEyes(eyes => eyes.track(name, props));
+    const track: EyesContextValue['track'] = useCallback((name, props, options) => {
+        callEyes(eyes => eyes.track(name, props, options));
     }, []);
 
     const page: EyesContextValue['page'] = useCallback(props => {

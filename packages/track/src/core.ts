@@ -1,4 +1,11 @@
-import type { EyesConfig, EyesEvent, IdentifyTraits, Props, ResolvedConfig } from 'eyes-types';
+import type {
+    EyesConfig,
+    EyesEvent,
+    IdentifyTraits,
+    Props,
+    ResolvedConfig,
+    TrackOptions,
+} from 'eyes-types';
 import { initActivity } from '~/activity';
 import { initCapture } from '~/capture';
 import { resolveConfig } from '~/config';
@@ -9,6 +16,7 @@ import { isOptedOut, optOutFromHash, setOptedOut } from '~/opt-out';
 import { getPageLoadId, getSessionId, leaveVisit, touchSession } from '~/session';
 import { createTransport, type Transport } from '~/transport';
 import { cleanProps } from '~/utils/clean-props';
+import { cleanTrackOptions } from '~/utils/clean-track-options';
 import { createLogger, type Logger } from '~/utils/logger';
 import { initVitals } from '~/vitals';
 
@@ -76,8 +84,8 @@ class EyesTracker {
         return eyesId ?? undefined;
     };
 
-    /** Send a named custom event. */
-    track = (name: string, props?: Props): void => {
+    /** Send a named custom event, with the revenue (major units) and ids of `options` if any. */
+    track = (name: string, props?: Props, options?: TrackOptions): void => {
         if (isOptedOut()) return;
 
         const context = buildContext();
@@ -91,6 +99,7 @@ class EyesTracker {
             pageLoadId: getPageLoadId(),
             timestamp: Date.now(),
             props: cleanProps(props, this.logger),
+            ...cleanTrackOptions(options, this.logger, props),
         };
 
         const result = this.config.beforeSend(event);

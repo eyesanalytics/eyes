@@ -76,7 +76,11 @@ describe('EyesProvider', () => {
         script?.dispatchEvent(new Event('load'));
 
         expect(eyes.init).toHaveBeenCalledWith(expect.objectContaining({ siteId: SITE_ID }));
-        expect(eyes.track).toHaveBeenCalledExactlyOnceWith('Signup Completed', { plan: 'pro' });
+        expect(eyes.track).toHaveBeenCalledExactlyOnceWith(
+            'Signup Completed',
+            { plan: 'pro' },
+            undefined,
+        );
         expect(eyes.init.mock.invocationCallOrder[0]).toBeLessThan(
             eyes.track.mock.invocationCallOrder[0],
         );
@@ -110,7 +114,11 @@ describe('EyesProvider', () => {
         findScript()?.dispatchEvent(new Event('load'));
 
         expect(eyes.page).toHaveBeenCalledExactlyOnceWith({ section: 'thanks' });
-        expect(eyes.track).toHaveBeenCalledExactlyOnceWith('Payment Completed', undefined);
+        expect(eyes.track).toHaveBeenCalledExactlyOnceWith(
+            'Payment Completed',
+            undefined,
+            undefined,
+        );
         expect(eyes.page.mock.invocationCallOrder[0]).toBeLessThan(
             eyes.track.mock.invocationCallOrder[0],
         );
@@ -223,8 +231,71 @@ describe('EyesProvider', () => {
         track('Button Clicked', { id: 'cta' });
 
         expect(eyes.init).toHaveBeenCalledOnce();
-        expect(eyes.track).toHaveBeenCalledExactlyOnceWith('Button Clicked', { id: 'cta' });
+        expect(eyes.track).toHaveBeenCalledExactlyOnceWith(
+            'Button Clicked',
+            { id: 'cta' },
+            undefined,
+        );
         expect(findScript()).toBeNull();
+    });
+
+    it('replays the revenue of a useEyes track call made before the script loaded', async () => {
+        const { EyesProvider, useEyes } = await importModule();
+        const options = {
+            revenue: { amount: 49, currency: 'EUR' },
+            transactionId: 'order-1',
+            checkoutId: 'cs_test_a1B2c3D4e5F6g7',
+        };
+
+        // biome-ignore lint/correctness/noComponentHookFactories: the module is re-imported per test, so the component closes over it
+        const ThankYouPage = () => {
+            const { track } = useEyes();
+
+            useEffect(() => {
+                track('Purchase Completed', { plan: 'pro' }, options);
+            }, [track]);
+
+            return null;
+        };
+
+        act(() => {
+            root.render(
+                <EyesProvider siteId={SITE_ID}>
+                    <ThankYouPage />
+                </EyesProvider>,
+            );
+        });
+
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+        findScript()?.dispatchEvent(new Event('load'));
+
+        expect(eyes.track).toHaveBeenCalledExactlyOnceWith(
+            'Purchase Completed',
+            { plan: 'pro' },
+            options,
+        );
+    });
+
+    it('passes the revenue of a typed track call to the tracker', async () => {
+        const { createEyes, EyesProvider } = await importModule();
+        const { track } = createEyes<{
+            'Purchase Completed': { plan: string };
+            'Donation Received': undefined;
+        }>();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        act(() => {
+            root.render(<EyesProvider siteId={SITE_ID}>{null}</EyesProvider>);
+        });
+        track('Purchase Completed', { plan: 'pro' }, { revenue: { amount: 49, currency: 'EUR' } });
+        track('Donation Received', undefined, { revenue: { amount: 5, currency: 'USD' } });
+
+        expect(eyes.track.mock.calls).toEqual([
+            ['Purchase Completed', { plan: 'pro' }, { revenue: { amount: 49, currency: 'EUR' } }],
+            ['Donation Received', undefined, { revenue: { amount: 5, currency: 'USD' } }],
+        ]);
     });
 });
 

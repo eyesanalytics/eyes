@@ -32,11 +32,37 @@ export interface PageviewEvent extends BaseEvent {
     props?: Props;
 }
 
-export interface CustomEvent extends BaseEvent {
+/** Money a custom event brought in. */
+export interface Revenue {
+    /** In major units: `49.00` is 49 euros, not 49 cents. From 0 to 1,000,000,000. */
+    amount: number;
+    /** ISO 4217 currency code, such as `EUR`. Any case: it is stored in uppercase. */
+    currency: string;
+}
+
+/** What `track()` takes besides props, to report a payment or a checkout. */
+export interface TrackOptions {
+    /** The amount paid, in major units: `{ amount: 49.00, currency: 'EUR' }` is 49 euros. */
+    revenue?: Revenue;
+    /**
+     * Your order or payment id: a string of 1 to 255 characters, or a whole number, which is sent
+     * as its text. A payment with the same id counts once.
+     */
+    transactionId?: string | number;
+    /**
+     * The checkout id of your payment provider (a Stripe `cs_live_...` id or a Polar checkout id),
+     * 1 to 255 characters, so a payment the provider reports later is credited to this visit.
+     */
+    checkoutId?: string;
+}
+
+export interface CustomEvent extends BaseEvent, Omit<TrackOptions, 'transactionId'> {
     type: 'event';
     name: string;
     referrer?: string;
     props?: Props;
+    /** Always text on the wire: the tracker turns a whole number into its text. */
+    transactionId?: string;
 }
 
 export interface EngagementEvent extends BaseEvent {
@@ -169,8 +195,8 @@ export interface ResolvedConfig {
 // Public API surface returned by init()
 // ---------------------------------------------------------------------------
 export interface EyesContract {
-    /** Track a named custom event. */
-    track(name: string, props?: Props): void;
+    /** Track a named custom event, with the revenue it brought in (major units) when it did. */
+    track(name: string, props?: Props, options?: TrackOptions): void;
     /** Track a pageview. */
     page(props?: Props): void;
     /** Grant consent: sets persistent eyes_id cookie, enables cross-session tracking. */

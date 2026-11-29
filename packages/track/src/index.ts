@@ -1,4 +1,4 @@
-import type { EyesConfig, EyesContract, IdentifyTraits, Props } from 'eyes-types';
+import type { EyesConfig, EyesContract, IdentifyTraits, Props, TrackOptions } from 'eyes-types';
 import { EyesTracker } from '~/core';
 import { setOptedOut } from '~/opt-out';
 import { isBrowser } from '~/utils/is-browser';
@@ -30,7 +30,7 @@ const enqueue = (run: (tracker: EyesTracker) => void, barePageview = false): voi
 };
 
 const wrap = (t: EyesTracker): EyesContract => ({
-    track: (name, props) => t.track(name, props),
+    track: (name, props, options) => t.track(name, props, options),
     page: props => t.page(props),
     consent: () => t.consent(),
     revokeConsent: () => t.revokeConsent(),
@@ -101,14 +101,17 @@ const init = (config: EyesConfig): EyesContract => {
     return wrap(tracker);
 };
 
-/** Track a named event. Calls made before init() are queued and sent once it runs. */
-const track = (name: string, props?: Props): void => {
+/**
+ * Track a named event. `options.revenue` reports a payment in major units: `{ amount: 49.00,
+ * currency: 'EUR' }` is 49 euros. Calls made before init() are queued and sent once it runs.
+ */
+const track = (name: string, props?: Props, options?: TrackOptions): void => {
     if (instance) {
-        instance.track(name, props);
+        instance.track(name, props, options);
         return;
     }
 
-    enqueue(tracker => tracker.track(name, props));
+    enqueue(tracker => tracker.track(name, props, options));
 };
 
 /** Record a pageview. Calls made before init() are queued and sent once it runs. */
@@ -177,5 +180,7 @@ export type {
     IdentifyTraits,
     Props,
     PropValue,
+    Revenue,
+    TrackOptions,
 } from 'eyes-types';
 export { consent, flush, identify, init, optIn, optOut, page, revokeConsent, shutdown, track };

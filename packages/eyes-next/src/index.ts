@@ -10,6 +10,8 @@ export type {
     EyesProviderProps,
     IdentifyTraits,
     Props,
+    Revenue,
+    TrackOptions,
     TypedEyesContextValue,
     TypedTrack,
 } from 'eyes-react';

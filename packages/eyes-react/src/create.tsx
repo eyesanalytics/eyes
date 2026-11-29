@@ -1,6 +1,6 @@
 'use client';
 
-import type { IdentifyTraits } from 'eyes-types';
+import type { IdentifyTraits, TrackOptions } from 'eyes-types';
 import { useContext } from 'react';
 import { EyesContext } from '~/context';
 import { callEyes } from '~/queue';
@@ -11,14 +11,16 @@ import { callEyes } from '~/queue';
 type DefaultEventMap = Record<string, Record<string, string | number | boolean> | undefined>;
 
 /**
- * Typed track function constrained by an event map.
+ * Typed track function constrained by an event map. The optional third argument reports revenue
+ * in major units (`{ amount: 49.00, currency: 'EUR' }` is 49 euros), a transaction id or a
+ * checkout id; an event without props passes `undefined` before it.
  */
 export type TypedTrack<TEvents extends DefaultEventMap> = <K extends keyof TEvents & string>(
     ...args: TEvents[K] extends undefined
-        ? [name: K]
+        ? [name: K, props?: undefined, options?: TrackOptions]
         : undefined extends TEvents[K]
-          ? [name: K, props?: TEvents[K]]
-          : [name: K, props: TEvents[K]]
+          ? [name: K, props?: TEvents[K], options?: TrackOptions]
+          : [name: K, props: TEvents[K], options?: TrackOptions]
 ) => void;
 
 export interface TypedEyesContextValue<TEvents extends DefaultEventMap> {
@@ -96,8 +98,9 @@ export const createEyes = <
     const track: TypedTrack<TEvents> = (
         name: string,
         props?: Record<string, string | number | boolean>,
+        options?: TrackOptions,
     ) => {
-        callEyes(eyes => eyes.track(name, props));
+        callEyes(eyes => eyes.track(name, props, options));
     };
 
     return { useEyes, track };

@@ -1,4 +1,4 @@
-import type { BeforeSendHook, EyesConfig, IdentifyTraits } from 'eyes-types';
+import type { BeforeSendHook, EyesConfig, IdentifyTraits, TrackOptions } from 'eyes-types';
 
 /** Options passed to `EyesProvider` / `EyesNextProvider` (script-tag integration). */
 export interface EyesProviderProps {
@@ -63,8 +63,15 @@ export type EyesProviderConfig = Pick<
 >;
 
 export interface EyesContextValue {
-    /** Track a named custom event. */
-    track(name: string, props?: Record<string, string | number | boolean>): void;
+    /**
+     * Track a named custom event. `options.revenue` reports a payment in major units:
+     * `{ amount: 49.00, currency: 'EUR' }` is 49 euros.
+     */
+    track(
+        name: string,
+        props?: Record<string, string | number | boolean>,
+        options?: TrackOptions,
+    ): void;
     /** Track a pageview. */
     page(props?: Record<string, string | number | boolean>): void;
     /** Grant consent: sets the `eyes_id` cookie, so the visitor is recognised across visits. */

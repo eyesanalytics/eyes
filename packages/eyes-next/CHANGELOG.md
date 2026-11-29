@@ -1,5 +1,16 @@
 # eyes-next
 
+## 0.7.0
+
+### Minor Changes
+
+- 4e7fa33: `track()` takes a third argument to report a payment: `track('Purchase Completed', props, { revenue: { amount: 49.00, currency: 'EUR' }, transactionId: 'order-1' })`. The amount is in major units, so `49.00` is 49 euros, not 49 cents. A payment with the same `transactionId` counts once, so a reload of the thank-you page is not counted twice. `checkoutId` takes the checkout id of your payment provider (Stripe or Polar), so a payment the provider reports later is credited to this visit. An invalid value is dropped and the event is still sent. The typed `track` of `createEyes()` and `useEyes()` take the same argument, and `eyes-types` adds the `Revenue` and `TrackOptions` types.
+
+### Patch Changes
+
+- Updated dependencies [4e7fa33]
+  - eyes-react@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

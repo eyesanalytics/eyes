@@ -88,6 +88,76 @@ describe('init (integration)', () => {
         await api.shutdown();
     });
 
+    it('sends the revenue, transaction id and checkout id of track() on the event', async () => {
+        const { init } = await importModule();
+        const api = init(testEyesConfig({ autoPageview: false }));
+
+        api.track(
+            'Purchase',
+            { plan: 'pro' },
+            {
+                revenue: { amount: 49.99, currency: 'EUR' },
+                transactionId: 'order-1',
+                checkoutId: 'cs_live_a1B2c3D4e5F6g7',
+            },
+        );
+        api.track('Signup');
+        await api.flush();
+
+        const body: EyesEvent[] = JSON.parse(fetchSpy.mock.calls[0][1].body);
+        expect(body[0]).toMatchObject({
+            type: 'event',
+            name: 'Purchase',
+            props: { plan: 'pro' },
+            revenue: { amount: 49.99, currency: 'EUR' },
+            transactionId: 'order-1',
+            checkoutId: 'cs_live_a1B2c3D4e5F6g7',
+        });
+        // Without options the event carries none of the keys
+        expect(Object.keys(body[1] ?? {})).not.toContain('revenue');
+        expect(Object.keys(body[1] ?? {})).not.toContain('transactionId');
+        expect(Object.keys(body[1] ?? {})).not.toContain('checkoutId');
+
+        await api.shutdown();
+    });
+
+    it('drops an invalid revenue and still sends the event', async () => {
+        const { init } = await importModule();
+        const api = init(testEyesConfig({ autoPageview: false }));
+
+        api.track('Purchase', undefined, {
+            revenue: { amount: '49.00', currency: 'EUR' } as never,
+            transactionId: 'order-1',
+        });
+        await api.flush();
+
+        const body: EyesEvent[] = JSON.parse(fetchSpy.mock.calls[0][1].body);
+        expect(body).toHaveLength(1);
+        expect(body[0]).toMatchObject({ name: 'Purchase', transactionId: 'order-1' });
+        expect(body[0]).not.toHaveProperty('revenue');
+
+        await api.shutdown();
+    });
+
+    it('warns in debug mode about revenue passed as a prop, and sends the event as it is', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        vi.spyOn(console, 'groupCollapsed').mockImplementation(() => {});
+        const { init } = await importModule();
+        const api = init(testEyesConfig({ autoPageview: false, debug: true }));
+
+        api.track('Purchase', { plan: 'pro', revenue: 49 });
+        await api.flush();
+
+        const body: EyesEvent[] = JSON.parse(fetchSpy.mock.calls[0][1].body);
+        expect(body[0]).toMatchObject({ name: 'Purchase', props: { plan: 'pro', revenue: 49 } });
+        expect(body[0]).not.toHaveProperty('revenue');
+        expect(warn.mock.calls.flat().join(' ')).toContain('props.revenue counts as no revenue');
+
+        await api.shutdown();
+        vi.restoreAllMocks();
+    });
+
     it('stamps every event of a page load with one page load id', async () => {
         const { init } = await importModule();
         const api = init(testEyesConfig({ endpoint: 'https://analytics.test' }));
@@ -260,12 +330,14 @@ describe('init (integration)', () => {
         const { init, track, flush, shutdown } = await importModule();
         init(testEyesConfig({ autoPageview: false }));
 
-        track('ModuleLevel', { source: 'convenience' });
+        track('ModuleLevel', { source: 'convenience' }, { checkoutId: 'checkout-1' });
         await flush();
 
         expect(fetchSpy).toHaveBeenCalled();
         const body: EyesEvent[] = JSON.parse(fetchSpy.mock.calls[0][1].body);
-        expect(body.some(e => e.name === 'ModuleLevel')).toBe(true);
+        expect(body.find(e => e.name === 'ModuleLevel')).toMatchObject({
+            checkoutId: 'checkout-1',
+        });
 
         await shutdown();
     });
@@ -283,7 +355,11 @@ describe('init (integration)', () => {
     it('module-level track/page before init are sent once init runs', async () => {
         const { init, track, page, flush, shutdown } = await importModule();
 
-        track('BeforeInit', { step: 'mount' });
+        track(
+            'BeforeInit',
+            { step: 'mount' },
+            { revenue: { amount: 12, currency: 'USD' }, transactionId: 'order-2' },
+        );
         page({ section: 'thanks' });
         init(testEyesConfig({ autoPageview: false }));
         await flush();
@@ -291,7 +367,12 @@ describe('init (integration)', () => {
         expect(fetchSpy).toHaveBeenCalled();
         const body: EyesEvent[] = JSON.parse(fetchSpy.mock.calls[0][1].body);
         expect(body.map(e => e.type)).toEqual(['event', 'pageview']);
-        expect(body[0]).toMatchObject({ name: 'BeforeInit', props: { step: 'mount' } });
+        expect(body[0]).toMatchObject({
+            name: 'BeforeInit',
+            props: { step: 'mount' },
+            revenue: { amount: 12, currency: 'USD' },
+            transactionId: 'order-2',
+        });
         expect(body[1].props).toEqual({ section: 'thanks' });
 
         await shutdown();

@@ -41,6 +41,7 @@ import { createEyes } from 'eyes-react';
 
 type Events = {
     'Signup Completed': { plan: 'free' | 'pro' };
+    'Purchase Completed': { plan: 'free' | 'pro' };
     'Docs Opened': undefined;
 };
 
@@ -56,6 +57,23 @@ export function SignupButton() {
 ```
 
 `useEyes()` also returns `consent()`, `revokeConsent()`, `identify()`, `optOut()` and `optIn()` for a consent banner or a signed-in user.
+
+## Track revenue
+
+Pass the payment as the third argument of `track()`, and Eyes credits the revenue to the source of the visit. The amount is in major units: `49.00` is 49 euros, not 49 cents.
+
+```ts
+track(
+    'Purchase Completed',
+    { plan: 'pro' },
+    { revenue: { amount: 49.0, currency: 'EUR' }, transactionId: order.id },
+);
+```
+
+- `transactionId` is your order or payment id. A payment with the same id counts once, so a reload of the thank-you page is not counted twice.
+- `checkoutId` takes the checkout id of Stripe (`cs_live_...`) or Polar, so a payment your provider reports later is credited to this visit.
+
+An invalid value is dropped and the event is still sent. Turn on `debug` to see why.
 
 ## Links
 
