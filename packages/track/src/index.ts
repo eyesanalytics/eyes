@@ -37,6 +37,7 @@ const wrap = (t: EyesTracker): EyesContract => ({
     optOut: () => t.optOut(),
     optIn: () => t.optIn(),
     identify: traits => t.identify(traits),
+    reset: () => t.reset(),
     flush: () => t.flush(),
     shutdown: () => t.shutdown(),
 });
@@ -52,6 +53,7 @@ const NOOP_API: EyesContract = {
     optOut: noop,
     optIn: noop,
     identify: noop,
+    reset: noop,
     flush: asyncNoop,
     shutdown: asyncNoop,
 };
@@ -155,9 +157,20 @@ const optIn = (): void => {
     }
 };
 
-/** Identify the current visitor with user traits. Requires consent. */
+/**
+ * Identify the current visitor with user traits. A call with your user id is sent at once. One
+ * without waits for the `eyes_id` cookie.
+ */
 const identify = (traits: IdentifyTraits): void => {
     instance?.identify(traits);
+};
+
+/**
+ * Stop naming the visitor, for when they sign out. The events that follow carry no user id and
+ * start a new visit. The `eyes_id` cookie stays.
+ */
+const reset = (): void => {
+    instance?.reset();
 };
 
 /** Flush all queued events to the server. */
@@ -183,4 +196,16 @@ export type {
     Revenue,
     TrackOptions,
 } from 'eyes-types';
-export { consent, flush, identify, init, optIn, optOut, page, revokeConsent, shutdown, track };
+export {
+    consent,
+    flush,
+    identify,
+    init,
+    optIn,
+    optOut,
+    page,
+    reset,
+    revokeConsent,
+    shutdown,
+    track,
+};

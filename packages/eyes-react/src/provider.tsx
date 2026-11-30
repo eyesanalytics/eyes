@@ -18,11 +18,15 @@ export const EyesProvider = ({
     debug,
     consentRequired,
     cookieDomain,
+    user,
     beforeSend,
     children,
 }: EyesProviderProps): ReactElement => {
     const initCalled = useRef(false);
     const configRef = useRef<EyesConfig>({ siteId });
+    // The user the tracker was last told about, so a new object for the same user is not sent again
+    const identifiedRef = useRef<string | undefined>(undefined);
+    const userKey = user ? JSON.stringify(user) : undefined;
 
     if (endpoint !== undefined) configRef.current.endpoint = endpoint;
     if (autoPageview !== undefined) configRef.current.autoPageview = autoPageview;
@@ -31,6 +35,8 @@ export const EyesProvider = ({
     if (debug !== undefined) configRef.current.debug = debug;
     if (consentRequired !== undefined) configRef.current.consentRequired = consentRequired;
     if (cookieDomain !== undefined) configRef.current.cookieDomain = cookieDomain;
+    if (user) configRef.current.user = user;
+    if (!user && configRef.current.user) configRef.current.user = undefined;
     if (beforeSend !== undefined) configRef.current.beforeSend = beforeSend;
 
     useEffect(() => {
@@ -39,6 +45,10 @@ export const EyesProvider = ({
         const initEyes = () => {
             if (!initCalled.current && window.Eyes) {
                 initCalled.current = true;
+                // Known before the first pageview, so that pageview carries the user id
+                identifiedRef.current = configRef.current.user
+                    ? JSON.stringify(configRef.current.user)
+                    : undefined;
                 window.Eyes.init(configRef.current);
             }
 
@@ -69,6 +79,26 @@ export const EyesProvider = ({
         };
     }, [scriptUrl]);
 
+    // A user who signs in after the tracker started is identified then, and one who signs out is
+    // no longer named
+    useEffect(() => {
+        if (!initCalled.current) return;
+
+        const current = configRef.current.user;
+        if (!userKey || !current) {
+            if (identifiedRef.current === undefined) return;
+
+            identifiedRef.current = undefined;
+            window.Eyes?.reset?.();
+            return;
+        }
+
+        if (identifiedRef.current === userKey) return;
+
+        identifiedRef.current = userKey;
+        window.Eyes?.identify(current);
+    }, [userKey]);
+
     const track: EyesContextValue['track'] = useCallback((name, props, options) => {
         callEyes(eyes => eyes.track(name, props, options));
     }, []);
@@ -89,6 +119,10 @@ export const EyesProvider = ({
         callEyes(eyes => eyes.identify(traits));
     }, []);
 
+    const reset: EyesContextValue['reset'] = useCallback(() => {
+        callEyes(eyes => eyes.reset?.());
+    }, []);
+
     const optOut: EyesContextValue['optOut'] = useCallback(() => {
         callEyes(eyes => eyes.optOut());
     }, []);
@@ -106,8 +140,19 @@ export const EyesProvider = ({
     }, []);
 
     const value = useMemo<EyesContextValue>(
-        () => ({ track, page, consent, revokeConsent, identify, optOut, optIn, flush, shutdown }),
-        [track, page, consent, revokeConsent, identify, optOut, optIn, flush, shutdown],
+        () => ({
+            track,
+            page,
+            consent,
+            revokeConsent,
+            identify,
+            reset,
+            optOut,
+            optIn,
+            flush,
+            shutdown,
+        }),
+        [track, page, consent, revokeConsent, identify, reset, optOut, optIn, flush, shutdown],
     );
 
     return <EyesContext.Provider value={value}>{children}</EyesContext.Provider>;

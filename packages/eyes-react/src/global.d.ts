@@ -17,6 +17,8 @@ declare global {
             optOut(): void;
             optIn(): void;
             identify(traits: IdentifyTraits): void;
+            /** Missing from a copy of the tracker script from before it existed. */
+            reset?(): void;
         };
     }
 }

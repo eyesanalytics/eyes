@@ -12,6 +12,7 @@ export const EyesContext: Context<EyesContextValue> = createContext<EyesContextV
     consent: noop,
     revokeConsent: noop,
     identify: noop,
+    reset: noop,
     optOut: noop,
     optIn: noop,
     flush: asyncNoop,

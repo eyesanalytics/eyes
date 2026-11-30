@@ -17,6 +17,7 @@ declare global {
             optOut(): void;
             optIn(): void;
             identify(traits: IdentifyTraits): void;
+            reset(): void;
         };
     }
 }

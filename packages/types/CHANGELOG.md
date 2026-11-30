@@ -1,5 +1,15 @@
 # eyes-types
 
+## 0.8.0
+
+### Minor Changes
+
+- 148d52b: `EyesProvider` and `EyesNextProvider` take a `user` prop for the signed-in user, such as `user={{ id: user.id }}`. Pass it once: every event carries their id from then on, so `track()` never needs it. The provider identifies a user who signs in later, and when the prop is empty again it calls the new `reset()`, which stops naming them and ends their session. `useEyes()` returns `reset()` too.
+
+  `identify()` with your user `id` no longer waits for the `eyes_id` cookie, so only identify visitors you may identify. Nothing is stored in the browser, and before consent only the `id` is sent: name, email and other traits follow after `consent()`. To identify only visitors who consented, pass `user` and call `identify()` after they accept. The tracker script brings this to sites on an earlier SDK version too.
+
+  `id` in `IdentifyTraits` is now optional, and an `identify()` without one made before consent is sent after `consent()` instead of being lost. An `id` of `undefined`, `null`, `NaN`, `[object Object]`, `true` or `false` is ignored: that is what a missing user turns into in code like `String(user?.id)`.
+
 ## 0.7.0
 
 ### Minor Changes

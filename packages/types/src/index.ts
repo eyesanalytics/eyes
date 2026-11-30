@@ -24,6 +24,12 @@ interface BaseEvent {
     pageLoadId?: string;
     timestamp: number;
     eyesId?: string;
+    /** Your own id for the signed-in user, on every event the tracker sends once it knows them. */
+    userId?: string;
+    /** On the first pageview, custom event or identify after `reset()`: a new visit starts here. */
+    newVisit?: true;
+    /** On the event `reset()` sends: the visit it is filed on ends here, for every page load. */
+    endsVisit?: true;
 }
 
 export interface PageviewEvent extends BaseEvent {
@@ -113,10 +119,16 @@ export type EyesEvent =
  */
 export type SentEvent = EyesEvent & { sentAt: number };
 
-/** Traits passed to `identify()`. `id` is the external user ID (required). */
+/**
+ * Traits passed to `identify()`. `id` is your own id for the user. A visitor with the `eyes_id`
+ * cookie can be identified without one, and a visitor without the cookie needs one. Without the
+ * cookie only the `id` is sent: the other traits follow once the visitor has consented.
+ */
 export interface IdentifyTraits {
-    /** External user ID from your application (required). A number is sent as a string. */
-    id: string | number;
+    /**
+     * Your own id for the user, such as the id in your database. A number is sent as a string.
+     */
+    id?: string | number;
     email?: string;
     name?: string;
     avatar?: string;
@@ -157,6 +169,14 @@ export interface EyesConfig {
     /** Cookie domain for `eyes_id` (e.g. `.example.com` for cross-subdomain). */
     cookieDomain?: string;
 
+    /**
+     * The signed-in user, when you know them as the tracker starts. Works like calling
+     * `identify()` before the first pageview, so that pageview already carries their id. The id
+     * is sent without the `eyes_id` cookie too, so only pass a user you may identify. Their other
+     * traits are sent once they have the cookie.
+     */
+    user?: IdentifyTraits;
+
     /** Automatically track pageviews on init and SPA navigation. @default true */
     autoPageview?: boolean;
 
@@ -183,6 +203,7 @@ export interface ResolvedConfig {
     debug: boolean;
     consentRequired: boolean;
     cookieDomain?: string;
+    user?: IdentifyTraits;
     autoPageview: boolean;
     autoOutbound: boolean;
     hashRouting: boolean;
@@ -207,8 +228,19 @@ export interface EyesContract {
     optOut(): void;
     /** Opt this browser back in. Tracking resumes cookieless: the cookie needs consent() again. */
     optIn(): void;
-    /** Identify the current visitor with user traits. Requires consent. */
+    /**
+     * Identify the current visitor with user traits. A call with your user id is sent at once,
+     * without storing anything in the browser. Without the `eyes_id` cookie only the id is sent,
+     * and the other traits follow once the visitor has consented. A call without an id waits for
+     * the cookie, unless the page already identified a user by id: then it is about that user.
+     */
     identify(traits: IdentifyTraits): void;
+    /**
+     * Stop naming the visitor, for when they sign out: the events that follow carry no user id
+     * and start a new session. The `eyes_id` cookie stays, because it belongs to the browser and
+     * not to the user. Does nothing when no user is identified.
+     */
+    reset(): void;
     /** Flush all queued events to the server. */
     flush(): Promise<void>;
     /** Stop tracking, flush remaining events, tear down plugins. */

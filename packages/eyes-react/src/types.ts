@@ -42,6 +42,15 @@ export interface EyesProviderProps {
      */
     cookieDomain?: string;
 
+    /**
+     * The signed-in user. Pass it as soon as you know them, so the first pageview already carries
+     * their id. A user who signs in later is identified when this prop changes, and one who signs
+     * out is no longer named once it is empty again. Their id is sent without the `eyes_id` cookie
+     * too, so only pass a user you may identify. Their other traits are sent once they have the
+     * cookie.
+     */
+    user?: IdentifyTraits | null;
+
     /** Middleware to inspect/modify/drop events before they are queued. */
     beforeSend?: BeforeSendHook;
 
@@ -59,6 +68,7 @@ export type EyesProviderConfig = Pick<
     | 'debug'
     | 'consentRequired'
     | 'cookieDomain'
+    | 'user'
     | 'beforeSend'
 >;
 
@@ -78,8 +88,18 @@ export interface EyesContextValue {
     consent(): void;
     /** Withdraw consent: removes the `eyes_id` cookie and erases the identity behind it. */
     revokeConsent(): void;
-    /** Link the visitor to a user in your app. Dropped until consent() has been granted. */
+    /**
+     * Link the visitor to a user in your app. A call with your user id is sent at once, without
+     * storing anything in the browser. Without the `eyes_id` cookie only the id is sent, and the
+     * other traits follow once the visitor has consented. A call without an id waits for
+     * consent(), unless the page already identified a user by id: then it is about that user.
+     */
     identify(traits: IdentifyTraits): void;
+    /**
+     * Stop naming the visitor, for when they sign out, and start a new session for what follows.
+     * The provider does this by itself when its `user` prop goes back to empty.
+     */
+    reset(): void;
     /** Opt this browser out: nothing is sent until optIn(). */
     optOut(): void;
     /** Opt this browser back in. Tracking resumes cookieless: the cookie needs consent() again. */

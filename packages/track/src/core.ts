@@ -12,13 +12,17 @@ import { resolveConfig } from '~/config';
 import { type ConsentManager, createConsentManager } from '~/consent';
 import { buildContext, currentUrl } from '~/context';
 import { initEngagement } from '~/engagement';
-import { isOptedOut, optOutFromHash, setOptedOut } from '~/opt-out';
-import { getPageLoadId, getSessionId, leaveVisit, touchSession } from '~/session';
+import { hasGlobalPrivacyControl, isOptedOut, optOutFromHash, setOptedOut } from '~/opt-out';
+import { getPageLoadId, getSessionId, leaveVisit, sessionTimestamp, touchSession } from '~/session';
 import { createTransport, type Transport } from '~/transport';
 import { cleanProps } from '~/utils/clean-props';
 import { cleanTrackOptions } from '~/utils/clean-track-options';
+import { cleanTraits, type NamedTraits } from '~/utils/clean-traits';
 import { createLogger, type Logger } from '~/utils/logger';
 import { initVitals } from '~/vitals';
+
+/** What a visitor does. The first of these after reset() starts a new visit. */
+const ACTIVE_TYPES: ReadonlySet<EyesEvent['type']> = new Set(['pageview', 'event', 'identify']);
 
 class EyesTracker {
     readonly config: ResolvedConfig;
@@ -28,6 +32,14 @@ class EyesTracker {
     private consentManager: ConsentManager;
     private cleanups: Array<() => void> = [];
     private hadEyesId = false;
+    // The visitor as identify() named them, kept in memory for this page load only
+    private user: NamedTraits | null = null;
+    // Whether the identify event for that visitor still has to go out
+    private unannounced = false;
+    // An identify() call that came before the cookie, sent once consent() sets it
+    private heldIdentify: NamedTraits | null = null;
+    // Whether the next pageview, custom event or identify tells the server that a new visit starts
+    private startsVisit = false;
 
     constructor(options: EyesConfig) {
         this.config = resolveConfig(options);
@@ -50,6 +62,14 @@ class EyesTracker {
             siteId: this.config.siteId,
             endpoint: this.config.endpoint,
         });
+
+        // Named before the first pageview, so that pageview already carries the id. The identify
+        // event goes out with the page's first event: a prerendered page that is never shown
+        // sends nothing.
+        if (this.config.user && !isOptedOut()) {
+            const user = cleanTraits(this.config.user, this.logger);
+            if (user) this.identifyAs(user, false);
+        }
 
         // Input keeps the session alive; 30 minutes without it starts a new one
         this.cleanups.push(initActivity());
@@ -78,10 +98,92 @@ class EyesTracker {
      */
     eventEyesId = (): string | undefined => {
         const eyesId = this.consentManager.eyesId();
-        if (this.hadEyesId && !eyesId) leaveVisit(false);
+        if (this.hadEyesId && !eyesId) {
+            leaveVisit(false);
+            this.forgetUser();
+        }
         this.hadEyesId = eyesId !== null;
 
         return eyesId ?? undefined;
+    };
+
+    /**
+     * Queue an event, carrying the user id once the visitor is named. Returns false when
+     * `beforeSend` dropped it.
+     */
+    private queue = (event: EyesEvent): boolean => {
+        const named = this.user?.id ? { ...event, userId: this.user.id } : event;
+        const starts = this.startsVisit && ACTIVE_TYPES.has(event.type);
+
+        const result = this.config.beforeSend(starts ? { ...named, newVisit: true } : named);
+        if (!result) return false;
+
+        this.transport.enqueue(result);
+        if (starts) this.startsVisit = false;
+
+        return true;
+    };
+
+    /**
+     * Whether a user id may name a visitor who has no cookie: the visitor has not withdrawn
+     * consent, and the browser sends no Global Privacy Control signal.
+     */
+    private identifiesWithoutCookie = (): boolean =>
+        this.consentManager.state() === 'pending' && !hasGlobalPrivacyControl();
+
+    /**
+     * Name the visitor. With the cookie the identify links it to the user and carries their
+     * details. Without it only a user id can name them: the site knows who signed in, and nothing
+     * is stored in the browser. Their details stay in memory until consent() sets the cookie on
+     * this page. A call without a user id is kept the same way, unless consent was withdrawn.
+     */
+    private identifyAs = (user: NamedTraits, send: boolean): void => {
+        const eyesId = this.consentManager.eyesId();
+
+        if (!eyesId && !(user.id && this.identifiesWithoutCookie())) {
+            const waits = this.consentManager.state() === 'pending';
+            this.heldIdentify = waits ? user : null;
+            this.logger.info(
+                waits ? 'identify() held until consent()' : 'identify() dropped: no eyes_id',
+            );
+            return;
+        }
+
+        this.user = user;
+        this.heldIdentify = null;
+        // A user known as the tracker starts has nothing to tell without a cookie to link them
+        // to: every event already carries the id, and the details wait for the cookie.
+        this.unannounced = send || Boolean(eyesId);
+        if (send) this.announceUser();
+    };
+
+    /** Send the identify event for the visitor the page's events carry, once. */
+    private announceUser = (): void => {
+        if (!this.user || !this.unannounced) return;
+        this.unannounced = false;
+
+        const eyesId = this.consentManager.eyesId() ?? undefined;
+        const event: EyesEvent = {
+            type: 'identify',
+            url: currentUrl(),
+            eyesId,
+            sessionId: touchSession(),
+            pageLoadId: getPageLoadId(),
+            timestamp: Date.now(),
+            // Without the cookie only the user id goes out. Anyone can send an event that claims a
+            // user id, so the server takes a name or an email from a cookie or the Events API only,
+            // and the browser does not send what would be thrown away.
+            traits: eyesId ? this.user : { id: this.user.id },
+        };
+
+        if (this.queue(event)) this.logger.info('Identified', { eyesId, userId: this.user.id });
+    };
+
+    /** Stop naming the visitor: the events to come carry no user id. */
+    private forgetUser = (): void => {
+        this.user = null;
+        this.unannounced = false;
+        this.heldIdentify = null;
     };
 
     /** Send a named custom event, with the revenue (major units) and ids of `options` if any. */
@@ -102,10 +204,9 @@ class EyesTracker {
             ...cleanTrackOptions(options, this.logger, props),
         };
 
-        const result = this.config.beforeSend(event);
-        if (!result) return;
+        if (!this.queue(event)) return;
 
-        this.transport.enqueue(result);
+        this.announceUser();
     };
 
     /** Send a pageview event. */
@@ -124,10 +225,9 @@ class EyesTracker {
             props: cleanProps(props, this.logger),
         };
 
-        const result = this.config.beforeSend(event);
-        if (!result) return;
+        if (!this.queue(event)) return;
 
-        this.transport.enqueue(result);
+        this.announceUser();
         // Send pageviews at once: a visitor who leaves within the flush interval would otherwise
         // depend on the unload request, which WebKit drops when the page has not finished loading.
         this.transport.flush();
@@ -160,12 +260,14 @@ class EyesTracker {
                 pageLoadId: getPageLoadId(),
                 timestamp: Date.now(),
             };
-            const result = this.config.beforeSend(event);
-            if (result) {
-                this.transport.enqueue(result);
+            if (this.queue(event)) {
                 // Send it at once: it moves the visit to the eyes_id, where the next page looks.
                 this.transport.flush();
             }
+
+            // The cookie is new, so the visitor is named again: that links the cookie to the user
+            const user = this.heldIdentify ?? this.user;
+            if (user) this.identifyAs(user, true);
         }
 
         this.logger.info('Consent granted', { eyesId });
@@ -174,7 +276,8 @@ class EyesTracker {
     /**
      * Revoke consent: removes the cookie and sends consent_revoked. The page leaves its visit at
      * once, because that visit holds the visitor's identity and the cookieless events to come would
-     * put it back within reach of others on the same address.
+     * put it back within reach of others on the same address. The visitor is no longer named
+     * either: identify() is dropped for the rest of this page load, until consent() is given again.
      */
     revokeConsent = (): void => {
         const eyesId = this.consentManager.eyesId();
@@ -187,6 +290,7 @@ class EyesTracker {
             // The page's engagement and vitals are filed on the visit before the page leaves it
             leaveVisit(true);
             this.hadEyesId = false;
+            this.forgetUser();
 
             const event: EyesEvent = {
                 type: 'consent_revoked',
@@ -196,10 +300,10 @@ class EyesTracker {
                 pageLoadId,
                 timestamp: Date.now(),
             };
-            const result = this.config.beforeSend(event);
-            if (result) this.transport.enqueue(result);
+            this.queue(event);
         }
 
+        this.forgetUser();
         this.consentManager.revoke();
         this.logger.info('Consent revoked');
     };
@@ -223,36 +327,59 @@ class EyesTracker {
         this.logger.info('Opted in');
     };
 
-    /** Identify the current visitor. Requires consent to be granted. */
+    /**
+     * Identify the current visitor. Their id rides on every event the page sends from then on.
+     * A call without a user id waits for the cookie that consent() sets, unless the page already
+     * names a user: then it is about that user and carries their id, so a call that only adds a
+     * name does not stop naming them. A different user id than the one named so far is someone
+     * else signing in, so the first user is signed out first.
+     */
     identify = (traits: IdentifyTraits): void => {
         if (isOptedOut()) return;
 
-        if (this.consentManager.state() !== 'granted') {
-            this.logger.info('identify() dropped: consent not granted');
-            return;
+        const details = cleanTraits(traits, this.logger);
+        if (!details) return;
+
+        const user = !details.id && this.user?.id ? { ...details, id: this.user.id } : details;
+
+        if (this.user?.id && user.id && user.id !== this.user.id) this.reset();
+        this.identifyAs(user, true);
+    };
+
+    /**
+     * Stop naming the visitor, for when they sign out. The events that follow carry no user id, and
+     * an identify() that was still waiting for the cookie is dropped. The visit that named them
+     * ends here: the page files its engagement and vitals on it and tells the server that it
+     * ended, so the next pageview, custom event or identify starts a new visit, on this page or
+     * after a page load, and whoever uses the browser next is not read as the user who left. The
+     * cookie stays, because it belongs to the browser. With nobody named there is no visit to end,
+     * so a site may call this on every signed-out page.
+     */
+    reset = (): void => {
+        // Read first: once the eyes_id has gone, the page has left its visit and names nobody
+        const eyesId = this.eventEyesId();
+
+        if (this.user) {
+            // The end carries the visit's ids, which the server finds the visit by
+            const ended: EyesEvent = {
+                type: 'engagement',
+                url: currentUrl(),
+                eyesId,
+                sessionId: getSessionId(),
+                pageLoadId: getPageLoadId(),
+                timestamp: sessionTimestamp(),
+                endsVisit: true,
+            };
+
+            // While the user is still named: what the page reports on their visit is theirs
+            leaveVisit(true);
+            // A page load forgets everything here, so the server has to know before the next one
+            this.queue(ended);
+            this.startsVisit = true;
         }
 
-        const eyesId = this.consentManager.eyesId();
-        if (!eyesId) {
-            this.logger.info('identify() dropped: no eyes_id');
-            return;
-        }
-
-        const event: EyesEvent = {
-            type: 'identify',
-            url: currentUrl(),
-            eyesId,
-            sessionId: touchSession(),
-            pageLoadId: getPageLoadId(),
-            timestamp: Date.now(),
-            traits: { ...traits, id: String(traits.id) },
-        };
-
-        const result = this.config.beforeSend(event);
-        if (!result) return;
-
-        this.transport.enqueue(result);
-        this.logger.info('Identified', { eyesId, externalId: traits.id });
+        this.forgetUser();
+        this.logger.info('Visitor no longer named');
     };
 
     /**
@@ -262,8 +389,7 @@ class EyesTracker {
     send = (event: EyesEvent): void => {
         if (isOptedOut()) return;
 
-        const result = this.config.beforeSend(event);
-        if (result) this.transport.enqueue(result);
+        this.queue(event);
     };
 
     /** Flush all queued events to the server. */

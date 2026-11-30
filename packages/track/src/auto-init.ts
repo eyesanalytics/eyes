@@ -31,6 +31,10 @@ const readScriptConfig = (script: Element): EyesConfig | null => {
         if (value !== null) config[key] = value !== 'false';
     }
 
+    // A page rendered for a signed-in user names them here, before the first pageview
+    const userId = script.getAttribute('data-user-id');
+    if (userId) config.user = { id: userId };
+
     return config;
 };
 

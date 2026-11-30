@@ -73,7 +73,21 @@ export function SignupButton() {
 }
 ```
 
-`useEyes()` also returns `consent()`, `revokeConsent()`, `identify()`, `optOut()` and `optIn()` for a consent banner or a signed-in user.
+`useEyes()` also returns `consent()`, `revokeConsent()`, `identify()`, `reset()`, `optOut()` and `optIn()` for a consent banner or a signed-in user.
+
+## Identify signed-in users
+
+Pass the signed-in user to the provider. The first pageview then carries their id, a user who signs in later is identified when the prop changes, and one who signs out is no longer named once the prop is `null` again.
+
+```tsx
+<EyesNextProvider siteId="123456789" user={user ? { id: user.id, email: user.email, name: user.name } : null}>
+    {children}
+</EyesNextProvider>
+```
+
+Your user id is sent with or without the `eyes_id` cookie, and nothing is stored in the browser. Without the cookie only the id is sent: the name and email follow once the visitor consents, or your backend sends them through the Events API. You decide which visitors you may identify: to identify only visitors who consented, pass `user` after they accept. An `identify()` call without an `id` waits for `consent()`. See [Identifying visitors](https://docs.eyes.dev/docs/tracking/identifying-visitors).
+
+If you call `identify()` yourself instead of passing `user`, call `reset()` from `useEyes()` when the user signs out. The tracker keeps the id in memory until the page reloads, so without it the pages they visit next still carry it. `reset()` also ends the user's session, so what happens next on the site starts a new one and is not counted toward the user who left.
 
 ## Track revenue
 

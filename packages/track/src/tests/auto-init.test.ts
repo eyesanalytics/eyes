@@ -76,6 +76,20 @@ describe('readScriptConfig', () => {
             hashRouting: false,
         });
     });
+
+    it('maps data-user-id to the user', async () => {
+        const { readScriptConfig } = await importModule();
+
+        const named = readScriptConfig(
+            makeScript({ 'data-site': TEST_SITE_ID, 'data-user-id': 'u_1' }),
+        );
+        const anonymous = readScriptConfig(
+            makeScript({ 'data-site': TEST_SITE_ID, 'data-user-id': '' }),
+        );
+
+        expect(named?.user).toEqual({ id: 'u_1' });
+        expect(anonymous).toEqual({ siteId: TEST_SITE_ID });
+    });
 });
 
 describe('auto-init (browser entry)', () => {

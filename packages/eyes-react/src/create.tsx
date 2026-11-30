@@ -32,8 +32,16 @@ export interface TypedEyesContextValue<TEvents extends DefaultEventMap> {
     consent(): void;
     /** Withdraw consent: removes the `eyes_id` cookie and erases the identity behind it. */
     revokeConsent(): void;
-    /** Link the visitor to a user in your app. Dropped until consent() has been granted. */
+    /**
+     * Link the visitor to a user in your app. A call with your user id is sent at once, without
+     * storing anything in the browser. One without waits for consent().
+     */
     identify(traits: IdentifyTraits): void;
+    /**
+     * Stop naming the visitor, for when they sign out. The provider does this by itself when its
+     * `user` prop goes back to empty.
+     */
+    reset(): void;
     /** Opt this browser out: nothing is sent until optIn(). */
     optOut(): void;
     /** Opt this browser back in. Tracking resumes cookieless: the cookie needs consent() again. */

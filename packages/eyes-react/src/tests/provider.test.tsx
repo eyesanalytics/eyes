@@ -18,6 +18,7 @@ const fakeEyes = () => ({
     optOut: vi.fn(),
     optIn: vi.fn(),
     identify: vi.fn(),
+    reset: vi.fn(),
 });
 
 const findScript = (): HTMLScriptElement | null =>
@@ -217,6 +218,181 @@ describe('EyesProvider', () => {
         });
 
         expect(eyes.init.mock.calls[0]?.[0]).not.toHaveProperty('cookieDomain');
+    });
+
+    it('passes the user to init', async () => {
+        const { EyesProvider } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        act(() => {
+            root.render(
+                <EyesProvider siteId={SITE_ID} user={{ id: 'usr_42' }}>
+                    {null}
+                </EyesProvider>,
+            );
+        });
+
+        expect(eyes.init).toHaveBeenCalledWith(expect.objectContaining({ user: { id: 'usr_42' } }));
+        expect(eyes.identify).not.toHaveBeenCalled();
+    });
+
+    it('leaves the user out of init when nobody is signed in', async () => {
+        const { EyesProvider } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        act(() => {
+            root.render(
+                <EyesProvider siteId={SITE_ID} user={null}>
+                    {null}
+                </EyesProvider>,
+            );
+        });
+
+        expect(eyes.init.mock.calls[0]?.[0]).not.toHaveProperty('user');
+    });
+
+    it('identifies a user who signs in after the tracker started, once', async () => {
+        const { EyesProvider } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        const render = (user: { id: string; name?: string } | null) =>
+            act(() => {
+                root.render(
+                    <EyesProvider siteId={SITE_ID} user={user}>
+                        {null}
+                    </EyesProvider>,
+                );
+            });
+
+        render(null);
+        expect(eyes.identify).not.toHaveBeenCalled();
+
+        render({ id: 'usr_42' });
+        render({ id: 'usr_42' });
+        expect(eyes.identify).toHaveBeenCalledExactlyOnceWith({ id: 'usr_42' });
+
+        render({ id: 'usr_42', name: 'Ada' });
+        expect(eyes.identify).toHaveBeenLastCalledWith({ id: 'usr_42', name: 'Ada' });
+        expect(eyes.identify).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops naming a user who signs out, once', async () => {
+        const { EyesProvider } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        const render = (user: { id: string } | null) =>
+            act(() => {
+                root.render(
+                    <EyesProvider siteId={SITE_ID} user={user}>
+                        {null}
+                    </EyesProvider>,
+                );
+            });
+
+        render({ id: 'usr_42' });
+        expect(eyes.reset).not.toHaveBeenCalled();
+
+        render(null);
+        render(null);
+        expect(eyes.reset).toHaveBeenCalledOnce();
+
+        render({ id: 'usr_42' });
+        expect(eyes.identify).toHaveBeenCalledExactlyOnceWith({ id: 'usr_42' });
+    });
+
+    it('leaves a visitor alone that it never named', async () => {
+        const { EyesProvider } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        const render = (user: { id: string } | null | undefined) =>
+            act(() => {
+                root.render(
+                    <EyesProvider siteId={SITE_ID} user={user}>
+                        {null}
+                    </EyesProvider>,
+                );
+            });
+
+        render(undefined);
+        render(null);
+
+        expect(eyes.reset).not.toHaveBeenCalled();
+    });
+
+    it('survives a tracker script from before reset() when a user signs out', async () => {
+        const { EyesProvider } = await importModule();
+        const { reset: _reset, ...eyes } = fakeEyes();
+        window.Eyes = eyes;
+
+        const render = (user: { id: string } | null) =>
+            act(() => {
+                root.render(
+                    <EyesProvider siteId={SITE_ID} user={user}>
+                        {null}
+                    </EyesProvider>,
+                );
+            });
+
+        render({ id: 'usr_42' });
+
+        expect(() => render(null)).not.toThrow();
+    });
+
+    it('resets through the hook', async () => {
+        const { EyesProvider, useEyes } = await importModule();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        // biome-ignore lint/correctness/noComponentHookFactories: the module is re-imported per test, so the component closes over it
+        const SignOut = () => {
+            const { reset } = useEyes();
+
+            useEffect(() => {
+                reset();
+            }, [reset]);
+
+            return null;
+        };
+
+        act(() => {
+            root.render(
+                <EyesProvider siteId={SITE_ID}>
+                    <SignOut />
+                </EyesProvider>,
+            );
+        });
+
+        expect(eyes.reset).toHaveBeenCalledOnce();
+    });
+
+    it('waits for the script before it names a user who signed in early', async () => {
+        const { EyesProvider } = await importModule();
+
+        const render = (user: { id: string } | null) =>
+            act(() => {
+                root.render(
+                    <EyesProvider siteId={SITE_ID} user={user}>
+                        {null}
+                    </EyesProvider>,
+                );
+            });
+
+        render(null);
+        render({ id: 'usr_42' });
+
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+        act(() => {
+            findScript()?.dispatchEvent(new Event('load'));
+        });
+
+        expect(eyes.init).toHaveBeenCalledWith(expect.objectContaining({ user: { id: 'usr_42' } }));
+        expect(eyes.identify).not.toHaveBeenCalled();
     });
 
     it('calls the tracker directly when the script is already loaded', async () => {
