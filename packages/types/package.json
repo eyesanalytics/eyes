@@ -1,6 +1,6 @@
 {
     "name": "eyes-types",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "description": "Eyes Analytics: shared TypeScript types",
     "author": "Pixel Perfect Agency B.V.",
     "license": "MIT",

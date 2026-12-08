@@ -473,6 +473,43 @@ describe('EyesProvider', () => {
             ['Donation Received', undefined, { revenue: { amount: 5, currency: 'USD' } }],
         ]);
     });
+    it('replays a standalone optIn() and a hook consent() through one queue, in order', async () => {
+        const { createEyes, EyesProvider, useEyes } = await importModule();
+        const { optIn } = createEyes();
+
+        // biome-ignore lint/correctness/noComponentHookFactories: the module is re-imported per test, so the component closes over it
+        const Banner = () => {
+            const { consent } = useEyes();
+
+            useEffect(() => {
+                optIn();
+                consent();
+            }, [consent]);
+
+            return null;
+        };
+
+        act(() => {
+            root.render(
+                <EyesProvider siteId={SITE_ID}>
+                    <Banner />
+                </EyesProvider>,
+            );
+        });
+
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+        findScript()?.dispatchEvent(new Event('load'));
+
+        expect(eyes.optIn).toHaveBeenCalledOnce();
+        expect(eyes.consent).toHaveBeenCalledOnce();
+        expect(eyes.init.mock.invocationCallOrder[0]).toBeLessThan(
+            eyes.optIn.mock.invocationCallOrder[0],
+        );
+        expect(eyes.optIn.mock.invocationCallOrder[0]).toBeLessThan(
+            eyes.consent.mock.invocationCallOrder[0],
+        );
+    });
 });
 
 describe('useEyes without a provider', () => {
@@ -535,5 +572,86 @@ describe('createEyes track without a provider', () => {
         expect(names[0]).toBe('Queued 0');
         expect(names[99]).toBe('Queued 99');
         expect(names[100]).toBe('Loaded');
+    });
+});
+
+describe('createEyes consent functions without a provider', () => {
+    beforeEach(() => {
+        vi.resetModules();
+    });
+
+    afterEach(() => {
+        delete window.Eyes;
+    });
+
+    it('queues consent calls made before the script has loaded and replays them in order', async () => {
+        const { createEyes } = await import('~/index');
+        const { consent, revokeConsent, identify, reset, optOut, optIn, track } = createEyes();
+
+        optIn();
+        consent();
+        identify({ id: 'usr_42', email: 'ada@example.com' });
+        reset();
+        revokeConsent();
+        optOut();
+
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+        track('Loaded');
+
+        expect(eyes.optIn).toHaveBeenCalledOnce();
+        expect(eyes.consent).toHaveBeenCalledOnce();
+        expect(eyes.identify).toHaveBeenCalledExactlyOnceWith({
+            id: 'usr_42',
+            email: 'ada@example.com',
+        });
+        expect(eyes.reset).toHaveBeenCalledOnce();
+        expect(eyes.revokeConsent).toHaveBeenCalledOnce();
+        expect(eyes.optOut).toHaveBeenCalledOnce();
+
+        const order = [
+            eyes.optIn,
+            eyes.consent,
+            eyes.identify,
+            eyes.reset,
+            eyes.revokeConsent,
+            eyes.optOut,
+            eyes.track,
+        ].map(fn => fn.mock.invocationCallOrder[0]);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    it('calls the tracker directly once the script has loaded', async () => {
+        const { createEyes } = await import('~/index');
+        const { consent, revokeConsent, identify, reset, optOut, optIn } = createEyes();
+        const eyes = fakeEyes();
+        window.Eyes = eyes;
+
+        consent();
+        expect(eyes.consent).toHaveBeenCalledOnce();
+
+        identify({ id: 'usr_42' });
+        expect(eyes.identify).toHaveBeenCalledExactlyOnceWith({ id: 'usr_42' });
+
+        reset();
+        expect(eyes.reset).toHaveBeenCalledOnce();
+
+        revokeConsent();
+        expect(eyes.revokeConsent).toHaveBeenCalledOnce();
+
+        optOut();
+        expect(eyes.optOut).toHaveBeenCalledOnce();
+
+        optIn();
+        expect(eyes.optIn).toHaveBeenCalledOnce();
+    });
+
+    it('survives a tracker script from before reset()', async () => {
+        const { createEyes } = await import('~/index');
+        const { reset } = createEyes();
+        const { reset: _reset, ...eyes } = fakeEyes();
+        window.Eyes = eyes;
+
+        expect(() => reset()).not.toThrow();
     });
 });

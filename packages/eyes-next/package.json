@@ -1,6 +1,6 @@
 {
     "name": "eyes-next",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "description": "Eyes Analytics: Next.js integration with automatic proxying",
     "author": "Pixel Perfect Agency B.V.",
     "license": "MIT",

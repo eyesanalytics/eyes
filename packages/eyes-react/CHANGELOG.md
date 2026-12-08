@@ -1,5 +1,12 @@
 # eyes-react
 
+## 0.8.1
+
+### Patch Changes
+
+- 37f9c92: `createEyes()` now returns `consent()`, `revokeConsent()`, `identify(traits)`, `reset()`, `optOut()` and `optIn()` next to `track`, as the 0.5.0 notes promised. Until now it returned only `useEyes` and `track`, so code outside React, such as a plain function a cookie banner calls, still had to use `window.Eyes`, which drops a call made before the tracker script has loaded. Write `const { track, consent } = createEyes<Events>()` and call `consent()` from anywhere. These calls are queued until the script has loaded, in the same queue as `useEyes()`, so an `optIn()` followed by a `consent()` is sent in that order.
+  - eyes-types@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes

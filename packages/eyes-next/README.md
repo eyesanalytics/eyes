@@ -75,6 +75,16 @@ export function SignupButton() {
 
 `useEyes()` also returns `consent()`, `revokeConsent()`, `identify()`, `reset()`, `optOut()` and `optIn()` for a consent banner or a signed-in user.
 
+`createEyes()` returns the same six functions next to `track`, so code outside React, such as the callback of a cookie banner, can call them without `window.Eyes`:
+
+```ts
+import { consent, revokeConsent } from '@/lib/eyes';
+
+export const setConsent = (granted: boolean) => (granted ? consent() : revokeConsent());
+```
+
+Calls made before the tracker script has loaded are queued and sent in order once it has. The standalone functions and the ones from `useEyes()` share that queue, so an `optIn()` followed by a `consent()` arrives in that order.
+
 ## Identify signed-in users
 
 Pass the signed-in user to the provider. The first pageview then carries their id, a user who signs in later is identified when the prop changes, and one who signs out is no longer named once the prop is `null` again.

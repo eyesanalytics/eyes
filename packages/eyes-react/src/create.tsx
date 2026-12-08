@@ -57,10 +57,41 @@ export interface TypedEyes<TEvents extends DefaultEventMap> {
     useEyes: () => TypedEyesContextValue<TEvents>;
     /** Type-safe standalone track function. */
     track: TypedTrack<TEvents>;
+    /**
+     * Grant consent: sets the `eyes_id` cookie, so the visitor is recognised across visits. Works
+     * outside React, such as from a cookie banner, and is queued until the script has loaded.
+     */
+    consent: () => void;
+    /**
+     * Withdraw consent: removes the `eyes_id` cookie and erases the identity behind it. Queued
+     * until the script has loaded.
+     */
+    revokeConsent: () => void;
+    /**
+     * Link the visitor to a user in your app. A call with your user id is sent at once, without
+     * storing anything in the browser. Without the `eyes_id` cookie only the id is sent, and the
+     * other traits follow once the visitor has consented. A call without an id waits for
+     * consent(). Queued until the script has loaded.
+     */
+    identify: (traits: IdentifyTraits) => void;
+    /**
+     * Stop naming the visitor, for when they sign out, and start a new session for what follows.
+     * Queued until the script has loaded.
+     */
+    reset: () => void;
+    /** Opt this browser out: nothing is sent until optIn(). Queued until the script has loaded. */
+    optOut: () => void;
+    /**
+     * Opt this browser back in. Tracking resumes cookieless: the cookie needs consent() again.
+     * Queued until the script has loaded.
+     */
+    optIn: () => void;
 }
 
 /**
- * Create a typed Eyes hook and standalone `track` function.
+ * Create a typed Eyes hook and standalone `track`, `consent`, `revokeConsent`, `identify`,
+ * `reset`, `optOut` and `optIn` functions. The standalone functions work outside React and share
+ * one queue with the hook, so calls made before the script has loaded are replayed in order.
  * Define your event map in a central file for full type safety.
  *
  * @example
@@ -74,7 +105,7 @@ export interface TypedEyes<TEvents extends DefaultEventMap> {
  *   'Page Viewed': undefined; // no props required
  * };
  *
- * export const { useEyes, track } = createEyes<Events>();
+ * export const { useEyes, track, consent } = createEyes<Events>();
  * ```
  *
  * ```tsx
@@ -84,6 +115,13 @@ export interface TypedEyes<TEvents extends DefaultEventMap> {
  * track('Signup Completed', { plan: 'pro' }); // ✓ type-safe
  * track('Signup Completed', { plan: 'invalid' }); // ✗ type error
  * track('Unknown Event'); // ✗ type error
+ * ```
+ *
+ * ```ts
+ * // lib/cookie-banner.ts: plain code outside React, called before or after the script loads
+ * import { consent, revokeConsent } from '~/lib/eyes';
+ *
+ * export const setConsent = (granted: boolean) => (granted ? consent() : revokeConsent());
  * ```
  */
 export const createEyes = <
@@ -111,5 +149,13 @@ export const createEyes = <
         callEyes(eyes => eyes.track(name, props, options));
     };
 
-    return { useEyes, track };
+    /** Standalone consent functions, queued like `track` until the script has loaded. */
+    const consent = (): void => callEyes(eyes => eyes.consent());
+    const revokeConsent = (): void => callEyes(eyes => eyes.revokeConsent());
+    const identify = (traits: IdentifyTraits): void => callEyes(eyes => eyes.identify(traits));
+    const reset = (): void => callEyes(eyes => eyes.reset?.());
+    const optOut = (): void => callEyes(eyes => eyes.optOut());
+    const optIn = (): void => callEyes(eyes => eyes.optIn());
+
+    return { useEyes, track, consent, revokeConsent, identify, reset, optOut, optIn };
 };
