@@ -15,5 +15,5 @@
         "biome-config-pixel": "^2.2.0",
         "typescript": "^7.0.2"
     },
-    "packageManager": "pnpm@10.34.9"
+    "packageManager": "pnpm@12.29.0"
 }

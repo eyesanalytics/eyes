@@ -1,5 +1,16 @@
 # eyes-next
 
+## 0.9.0
+
+### Minor Changes
+
+- 82b13ff: `revenue` in the third argument of `track()` takes `items`, the products a payment was for: `track('Purchase Completed', undefined, { revenue: { amount: 2300, currency: 'EUR', items: [{ id: 'cw30-150', name: 'Pallet forks', price: 1100, quantity: 2 }] }, transactionId: 'order-1042' })`. Each item has an `id`, a `name` or both, the `price` of one in major units and a `quantity` (1 when left out), up to 100 items. The Revenue report splits the amount over them by price times quantity, so shipping and discounts are spread too. `amount` may be left out to report the sum of the items. `eyes-types` adds the `RevenueItem` type, and `Revenue.amount` is now optional.
+
+### Patch Changes
+
+- Updated dependencies [82b13ff]
+  - eyes-react@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

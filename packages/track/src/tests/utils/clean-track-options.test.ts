@@ -75,6 +75,108 @@ describe('cleanTrackOptions', () => {
         );
     });
 
+    it('keeps valid items exactly as they are', () => {
+        const options: TrackOptions = {
+            revenue: {
+                amount: 2265,
+                currency: 'EUR',
+                items: [
+                    { id: 'cw30-150', name: 'CW30 forks', price: 1100, quantity: 2 },
+                    { name: 'Mounting kit', price: 65 },
+                ],
+            },
+        };
+        const logger = makeLogger();
+
+        expect(cleanTrackOptions(options, logger)).toEqual(options);
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('takes the sum of the items as the amount when there is none', () => {
+        const logger = makeLogger();
+        const items = [
+            { id: 'a', price: 1100, quantity: 2 },
+            { id: 'b', price: 65 },
+        ];
+
+        expect(cleanTrackOptions({ revenue: { currency: 'EUR', items } }, logger)).toEqual({
+            revenue: { amount: 2265, currency: 'EUR', items },
+        });
+        expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('sends a whole number as an item id as its text', () => {
+        expect(
+            cleanTrackOptions(
+                { revenue: { amount: 10, currency: 'EUR', items: [{ id: 42, price: 10 }] } },
+                makeLogger(),
+            ),
+        ).toEqual({ revenue: { amount: 10, currency: 'EUR', items: [{ id: '42', price: 10 }] } });
+    });
+
+    it('leaves out a list of items the ingress does not accept, whole, and keeps the payment', () => {
+        const invalid = [
+            [],
+            [{ price: 10 }],
+            [{ id: '', price: 10 }],
+            [{ name: 'x'.repeat(256), price: 10 }],
+            [{ id: 'a', price: -1 }],
+            [{ id: 'a', price: '10' }],
+            [{ id: 'a', price: 10, quantity: 0 }],
+            [{ id: 'a', price: 10, quantity: 1.5 }],
+            [{ id: 'a', price: 10 }, null],
+            Array.from({ length: 101 }, () => ({ id: 'a', price: 1 })),
+            'a',
+        ];
+
+        for (const items of invalid) {
+            const logger = makeLogger();
+
+            expect(
+                cleanTrackOptions(
+                    untyped({ revenue: { amount: 10, currency: 'EUR', items } }),
+                    logger,
+                ),
+            ).toEqual({ revenue: { amount: 10, currency: 'EUR' } });
+            expect(logger.warn).toHaveBeenCalledOnce();
+            expect(logger.warn).toHaveBeenCalledWith(
+                expect.stringContaining('Dropped revenue items:'),
+                expect.anything(),
+            );
+        }
+    });
+
+    it('names the item a list was left out for', () => {
+        const logger = makeLogger();
+        const revenue = {
+            amount: 10,
+            currency: 'EUR',
+            items: [{ id: 'a', price: 5 }, { price: 5 }],
+        };
+
+        cleanTrackOptions(untyped({ revenue }), logger);
+
+        expect(logger.warn).toHaveBeenCalledWith(
+            'Dropped revenue items: item 1 needs an id or a name',
+            revenue,
+        );
+    });
+
+    it('drops a revenue without an amount whose items are left out', () => {
+        const logger = makeLogger();
+
+        expect(
+            cleanTrackOptions(
+                untyped({ revenue: { currency: 'EUR', items: [{ price: 5 }] } }),
+                logger,
+            ),
+        ).toEqual({});
+        expect(logger.warn).toHaveBeenCalledTimes(2);
+        expect(cleanTrackOptions(untyped({ revenue: { currency: 'EUR' } }), makeLogger())).toEqual(
+            {},
+        );
+    });
+
     it('sends a whole number as a transaction id as its text', () => {
         const logger = makeLogger();
 

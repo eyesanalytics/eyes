@@ -194,6 +194,7 @@ export type {
     Props,
     PropValue,
     Revenue,
+    RevenueItem,
     TrackOptions,
 } from 'eyes-types';
 export {

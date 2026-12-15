@@ -11,6 +11,7 @@ export type {
     IdentifyTraits,
     Props,
     Revenue,
+    RevenueItem,
     TrackOptions,
     TypedEyesContextValue,
     TypedTrack,

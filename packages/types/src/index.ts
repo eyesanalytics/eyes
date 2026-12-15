@@ -38,17 +38,43 @@ export interface PageviewEvent extends BaseEvent {
     props?: Props;
 }
 
+/** One line of a payment: a product, what one of it cost and how many were bought. */
+export interface RevenueItem {
+    /**
+     * Your id for the product, such as its SKU: a string of 1 to 255 characters, or a whole number,
+     * which is sent as its text. Give an id, a name or both.
+     */
+    id?: string | number;
+    /** The product's name, as the Revenue report shows it: 1 to 255 characters. */
+    name?: string;
+    /** The price of one, in major units of the payment's currency: `1100.00` is 1,100 euros. */
+    price: number;
+    /** How many were bought: a whole number from 1. Defaults to 1. */
+    quantity?: number;
+}
+
 /** Money a custom event brought in. */
 export interface Revenue {
-    /** In major units: `49.00` is 49 euros, not 49 cents. From 0 to 1,000,000,000. */
-    amount: number;
+    /**
+     * What was paid, in major units: `49.00` is 49 euros, not 49 cents. From 0 to 1,000,000,000.
+     * Leave it out to report the sum of the items, price times quantity.
+     */
+    amount?: number;
     /** ISO 4217 currency code, such as `EUR`. Any case: it is stored in uppercase. */
     currency: string;
+    /**
+     * The products the payment was for, at most 100. The Revenue report splits the amount over
+     * them in proportion to their price times quantity, so shipping and discounts are spread too.
+     */
+    items?: RevenueItem[];
 }
 
 /** What `track()` takes besides props, to report a payment or a checkout. */
 export interface TrackOptions {
-    /** The amount paid, in major units: `{ amount: 49.00, currency: 'EUR' }` is 49 euros. */
+    /**
+     * The amount paid, in major units: `{ amount: 49.00, currency: 'EUR' }` is 49 euros. Add `items`
+     * to say which products it paid for.
+     */
     revenue?: Revenue;
     /**
      * Your order or payment id: a string of 1 to 255 characters, or a whole number, which is sent

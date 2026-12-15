@@ -6,6 +6,7 @@ export type {
     IdentifyTraits,
     Props,
     Revenue,
+    RevenueItem,
     TrackOptions,
 } from 'eyes-types';
 export type { TypedEyes, TypedEyesContextValue, TypedTrack } from '~/create';
